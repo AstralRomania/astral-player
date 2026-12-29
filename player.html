@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<style>html,body,#yt{margin:0;width:100%;height:100%;background:#000}</style>
+</head>
+<body>
+<div id="yt"></div>
+<script>
+// pagina intermediara: YouTube nu accepta redare direct din FiveM
+let player, ready = false, wanted = null, current = '';
+const send = m => parent.postMessage(Object.assign({ from: 'carplay' }, m), '*');
+
+function onYouTubeIframeAPIReady() {
+  player = new YT.Player('yt', {
+    width: '100%', height: '100%',
+    playerVars: { autoplay: 1, controls: 0, playsinline: 1, origin: location.origin },
+    events: {
+      onReady: () => { ready = true; apply(); send({ type: 'ready' }); },
+      onStateChange: e => { if (e.data === 0) send({ type: 'ended', id: current.split('|')[0] }); },
+      onError: e => send({ type: 'error', code: e.data })
+    }
+  });
+}
+
+function apply() {
+  if (!ready) return;
+  if (!wanted) { if (current) player.stopVideo(); current = ''; return; }
+  const w = wanted, key = w.id + '|' + w.key;
+  player.setVolume(w.volume);
+  if (current !== key) {
+    current = key;
+    player.loadVideoById({ videoId: w.id, startSeconds: w.at });
+    if (w.paused) setTimeout(() => player.pauseVideo(), 600);
+    return;
+  }
+  const state = player.getPlayerState();
+  if (w.paused) { if (state === 1) player.pauseVideo(); return; }
+  if (state === 2 || state === 5 || state === -1) player.playVideo();
+  if (state === 1 && Math.abs(player.getCurrentTime() - w.at) > 4) player.seekTo(w.at, true);
+}
+
+addEventListener('message', e => {
+  if (e.source !== parent || !e.data) return;
+  if (e.data.action === 'sound') wanted = e.data;
+  else if (e.data.action === 'silence') wanted = null;
+  else return;
+  apply();
+});
+
+const tag = document.createElement('script');
+tag.src = 'https://www.youtube.com/iframe_api';
+document.head.appendChild(tag);
+</script>
+</body>
+</html>
